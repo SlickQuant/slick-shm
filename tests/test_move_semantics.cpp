@@ -95,7 +95,8 @@ TEST_CASE("Self-move assignment is safe", "[move]") {
     void* addr = shm.data();
     std::size_t size = shm.size();
 
-    // Self-move (this is technically UB in C++ but should be safe)
+    // Self-move assignment. The platform layer checks this != &other, so the
+    // object has to come through intact.
     shm = std::move(shm);
 
     // Object should still be valid

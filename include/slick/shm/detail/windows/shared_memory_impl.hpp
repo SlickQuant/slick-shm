@@ -100,11 +100,11 @@ public:
         size_ = size;
         mode_ = access;
 
-        // The section is always created read-write so that access_mode stays a
-        // property of *this* process's view, matching POSIX. A PAGE_READONLY
-        // section would be read-only for every process, forever - no later
-        // opener could ever map it for writing. The caller's own view is still
-        // restricted below via get_map_access().
+        // Always create the section read-write so access_mode only affects
+        // *this* process's view, as on POSIX. A PAGE_READONLY section would be
+        // read-only for every process for its whole life, and no later opener
+        // could map it for writing. map_impl() still restricts the caller's own
+        // view through get_map_access().
         DWORD protect = PAGE_READWRITE;
 
         // Split 64-bit size into high and low 32-bit parts
@@ -226,9 +226,8 @@ public:
     }
 
     static bool remove(const char* name) noexcept {
-        // On Windows, shared memory is automatically cleaned up when
-        // the last handle is closed. There's no explicit remove operation.
-        // We return true to indicate "success" (no-op).
+        // Windows frees the section when its last handle closes, and there is
+        // no call to remove it early. Nothing to do, so report success.
         (void)name;
         return true;
     }
@@ -275,8 +274,8 @@ private:
             return get_last_error();
         }
 
-        // Query the actual size of the mapped region
-        // Windows rounds up to page/allocation granularity
+        // Query the actual size of the mapped region.
+        // Windows rounds it up to the page size.
         MEMORY_BASIC_INFORMATION info;
         if (VirtualQuery(mapped_view_, &info, sizeof(info)) == 0) {
             UnmapViewOfFile(mapped_view_);

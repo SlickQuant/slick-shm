@@ -18,7 +18,7 @@ enum class access_mode {
 enum class create_mode {
     create_only,      // Create new shared memory, fail if it already exists
     open_or_create,   // Open existing or create new if doesn't exist
-    open_always       // Always create (truncate if exists)
+    open_always       // Create, or resize an existing segment where possible
 };
 
 // Tag types for constructor overload resolution

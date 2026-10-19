@@ -21,11 +21,11 @@ A modern C++17 header-only, cross-platform shared memory library.
 
 ## Platform Support
 
-| Platform | Implementation | Status |
-|----------|---------------|---------|
-| Windows  | `CreateFileMapping` / `MapViewOfFile` | ✅ Supported |
-| Linux    | POSIX `shm_open` / `mmap` | ✅ Supported |
-| macOS    | POSIX `shm_open` / `mmap` | ✅ Supported |
+| Platform | Implementation                        | Status    |
+|----------|---------------------------------------|-----------|
+| Windows  | `CreateFileMapping` / `MapViewOfFile` | Supported |
+| Linux    | POSIX `shm_open` / `mmap`             | Supported |
+| macOS    | POSIX `shm_open` / `mmap`             | Supported |
 
 ## Quick Start
 
@@ -33,7 +33,7 @@ A modern C++17 header-only, cross-platform shared memory library.
 
 #### vcpkg
 
-Install using [vcpkg](https://github.com/microsoft/vcpkg):
+Install with [vcpkg](https://github.com/microsoft/vcpkg):
 
 ```bash
 # Install from vcpkg
@@ -54,7 +54,7 @@ target_link_libraries(your_target PRIVATE slick::shm)
 
 #### Header-Only (Manual)
 
-Simply copy the `include/slick` directory to your project and include it:
+Copy the `include/slick` directory into your project and include the header:
 
 ```cpp
 #include <slick/shm/shared_memory.hpp>
@@ -65,7 +65,7 @@ Simply copy the `include/slick` directory to your project and include it:
 ```cmake
 include(FetchContent)
 
-# Disable slick-shm tests and examples
+# Skip slick-shm's tests, examples, and install target
 set(SLICK_SHM_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(SLICK_SHM_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(SLICK_SHM_INSTALL OFF CACHE BOOL "" FORCE)
@@ -129,7 +129,7 @@ int main() {
     const char* message = static_cast<const char*>(shm.data());
     std::cout << message << std::endl;
 
-    // Cleanup (important on POSIX systems)
+    // Remove the segment (required on POSIX, a no-op on Windows)
     shared_memory::remove("my_shm");
 
     return 0;
@@ -143,7 +143,7 @@ int main() {
 - C++17 compatible compiler
   - GCC 7+ or Clang 5+ (Linux/macOS)
   - MSVC 2017+ or MinGW (Windows)
-- CMake 3.14+ (for building examples and tests)
+- CMake 3.14+ (only for building the examples and tests)
 
 ### Build Instructions
 
@@ -170,15 +170,15 @@ cmake --install . --prefix /usr/local
 
 ### CMake Options
 
-- `SLICK_SHM_BUILD_EXAMPLES` (default: ON) - Build example programs
-- `SLICK_SHM_BUILD_TESTS` (default: ON) - Build unit tests
-- `SLICK_SHM_INSTALL` (default: ON) - Generate install target
+- `SLICK_SHM_BUILD_EXAMPLES` (default: ON): build the example programs
+- `SLICK_SHM_BUILD_TESTS` (default: ON): build the unit tests
+- `SLICK_SHM_INSTALL` (default: ON): generate the install target
 
 ## Documentation
 
-- [API Reference](docs/api_reference.md) - Complete API documentation
-- [Platform Notes](docs/platform_notes.md) - Platform-specific behavior and limitations
-- [Examples](docs/examples.md) - Detailed usage examples and patterns
+- [API reference](docs/api_reference.md): the full API
+- [Platform notes](docs/platform_notes.md): how behavior and limits differ by platform
+- [Examples](docs/examples.md): longer examples and usage patterns
 
 ## API Overview
 
@@ -186,7 +186,7 @@ cmake --install . --prefix /usr/local
 
 #### `shared_memory`
 
-The main RAII wrapper for shared memory.
+Owns a mapped segment. The destructor unmaps and closes it.
 
 ```cpp
 // Create new shared memory
@@ -212,23 +212,22 @@ bool exists = shared_memory::exists("name");
 
 #### `shared_memory_view`
 
-A non-owning view into shared memory.
+A non-owning view of a mapped segment.
 
 ```cpp
 shared_memory shm("name", 1024, create_only);
-shared_memory_view view(shm);  // Lightweight, copyable
+shared_memory_view view(shm);  // Cheap to copy
 ```
 
-Views are **allocation-free to copy** (they hold only `data`, `size`, `mode`, and a
-borrowed name pointer), which makes them cheap to pass by value into worker
-threads or hot data paths. The `name()` pointer is **non-owning**: it refers to
-the `shared_memory` object (or caller-provided buffer) the view was built from,
-so that source must outlive the view.
+Copying a view never allocates. It holds only `data`, `size`, `mode`, and a borrowed 
+name pointer, so it's cheap to pass by value into worker threads or hot paths. 
+The `name()` pointer belongs to the `shared_memory` object (or caller-provided buffer) 
+the view was built from, so that source must outlive the view.
 
-Moving the source is safe: `shared_memory` keeps its name in address-stable
-storage, so a view stays valid when its source is moved or move-assigned,
-including when a `std::vector<shared_memory>` reallocates. Building a view from a
-temporary is rejected at compile time.
+You can still move the source. `shared_memory` keeps its name in address-stable
+storage, so a view stays valid when its source is moved or move-assigned, even
+when a `std::vector<shared_memory>` reallocates. Building a view from a temporary
+won't compile.
 
 ### Error Handling
 
@@ -258,11 +257,11 @@ if (!shm.is_valid()) {
 
 ## Examples
 
-The [examples](examples/) directory contains:
+The [examples](examples/) directory has three programs:
 
-- [basic_writer.cpp](examples/basic_writer.cpp) - Simple writer example
-- [basic_reader.cpp](examples/basic_reader.cpp) - Simple reader example
-- [advanced_sync.cpp](examples/advanced_sync.cpp) - Synchronization with `std::atomic`
+- [basic_writer.cpp](examples/basic_writer.cpp) creates a segment and writes a message to it
+- [basic_reader.cpp](examples/basic_reader.cpp) opens that segment and prints the message
+- [advanced_sync.cpp](examples/advanced_sync.cpp) runs a writer thread and a reader thread that coordinate through `std::atomic`
 
 Build and run:
 
@@ -274,14 +273,14 @@ cd build
 
 ## Testing
 
-The library includes a comprehensive test suite using Catch2:
+The tests use Catch2:
 
 ```bash
 cd build
 ctest --output-on-failure
 ```
 
-Tests cover:
+They cover:
 - Create/open operations
 - Error handling (exceptions and no-throw)
 - Move semantics
@@ -292,38 +291,38 @@ Tests cover:
 
 ### Windows
 
-- Uses system paging file for backing
-- Names used as-is (can prefix with `Global\`, `Local\`, or `Session\<id>\`)
-- Automatic cleanup when last handle closes
+- Backed by the system paging file
+- Names are used as-is. You can prefix them with `Global\`, `Local\`, or `Session\<id>\`
+- The kernel frees the segment when the last handle closes
 
 ### Linux/macOS (POSIX)
 
-- Uses `shm_open()` / `mmap()` backed by tmpfs
-- Names automatically prefixed with `/` (handled internally)
-- **Important**: Must call `shared_memory::remove()` to clean up
-- **Name length limits**:
-  - macOS: 31 characters maximum (including the `/` prefix)
-  - Linux: 255 characters maximum
-  - Recommendation: Keep names ≤30 characters for cross-platform compatibility
+- Uses `shm_open()` / `mmap()`, backed by tmpfs on Linux
+- The library adds the leading `/` for you
+- You must call `shared_memory::remove()` to delete a segment. Closing every handle doesn't
+- Name length limits:
+  - macOS: 31 characters, counting the `/` prefix
+  - Linux: 255 characters
+  - For portable code, keep names to 30 characters or fewer
 
-See [platform_notes.md](docs/platform_notes.md) for detailed information.
+See [platform_notes.md](docs/platform_notes.md) for the details.
 
 ## Best Practices
 
-1. **Name portability**: Use short (≤30 chars), alphanumeric names for cross-platform compatibility
-2. **Always cleanup**: Call `remove()` for portable code
-3. **Synchronize access**: Use `std::atomic` or external synchronization
-4. **Handle errors**: Always check for errors (exceptions or `is_valid()`)
-5. **Use views**: Pass `shared_memory_view` to avoid ownership confusion
-6. **Trust `size()`, not your request**: with `open_or_create` / `open_always` an existing segment may keep its own size, so `size()` can be smaller than the size you asked for. Use `create_only` when the size must be exact. See [Sizing an existing segment](docs/api_reference.md#sizing-an-existing-segment)
+1. Keep names short (30 characters or fewer) and alphanumeric so they work everywhere.
+2. Call `remove()` when you're done. Windows doesn't need it, but POSIX does.
+3. Synchronize access to the data with `std::atomic` or your own locking.
+4. Check for errors, either by catching exceptions or by calling `is_valid()`.
+5. Pass `shared_memory_view` to code that uses the memory but shouldn't own it.
+6. Trust `size()`, not your request. With `open_or_create` or `open_always` an existing segment may keep its own size, so `size()` can be smaller than what you asked for. Use `create_only` when the size must be exact. See [Sizing an existing segment](docs/api_reference.md#sizing-an-existing-segment).
 
 ## License
 
-MIT License - see [LICENSE](LICENSE) file for details.
+MIT. See [LICENSE](LICENSE).
 
 ## Contributing
 
-Contributions are welcome! Please feel free to submit issues and pull requests.
+Issues and pull requests are welcome.
 
 ## Author
 
@@ -332,4 +331,4 @@ Slick Quant
 ## Acknowledgments
 
 - Inspired by Boost.Interprocess
-- Uses Catch2 for testing
+- Tested with Catch2

@@ -40,9 +40,9 @@ TEST_CASE("View mirrors its source", "[view]") {
 }
 
 TEST_CASE("View survives a move of its source", "[view]") {
-    // Deliberately a short name: it is short names that a std::string keeps
-    // inside the object itself, so a borrowed pointer into one would be left
-    // behind in the moved-from object. Long names would mask the bug.
+    // Deliberately short. std::string stores short names inside the object
+    // itself, so a borrowed pointer into one would be left behind in the
+    // moved-from object. A long name would hide the bug.
     std::string name = unique_name("v_mv");
     shm_cleanup cleanup{name};
     REQUIRE(name.size() < 16);
@@ -109,7 +109,7 @@ TEST_CASE("Default view is invalid", "[view]") {
     REQUIRE_FALSE(view.is_valid());
     REQUIRE(view.data() == nullptr);
     REQUIRE(view.size() == 0);
-    REQUIRE(view.name() != nullptr);          // never null - empty, not dangling
+    REQUIRE(view.name() != nullptr);          // never null: empty, not dangling
     REQUIRE(std::strcmp(view.name(), "") == 0);
 }
 

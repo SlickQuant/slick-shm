@@ -256,7 +256,7 @@ TEST_CASE("Name validation", "[error][validation]") {
 #ifdef SLICK_SHM_POSIX
 TEST_CASE("Failed create leaves no segment behind", "[error][cleanup]") {
     // The segment is created before it is sized and mapped, so every failure
-    // after shm_open() has to unlink it again - close() alone never does.
+    // after shm_open() has to unlink it again. close() alone never does.
     // A size this large is accepted by ftruncate() on tmpfs but can never be
     // mapped, which drives the failure into the mmap() path.
     std::string name = unique_name("test_leak");
@@ -286,7 +286,7 @@ TEST_CASE("Failed open does not leak the descriptor", "[error][cleanup]") {
     ::close(fd);
 
     if (!sized) {
-        return;  // platform refuses the size outright - nothing to exercise
+        return;  // the platform refuses the size outright, so there's nothing to test
     }
 
     int before = count_open_fds();
@@ -296,8 +296,8 @@ TEST_CASE("Failed open does not leak the descriptor", "[error][cleanup]") {
     REQUIRE_FALSE(shm.is_valid());
     REQUIRE(shm.last_error());
 
-    // Checked while shm is still alive: the descriptor has to be released on
-    // the error path, not merely by the destructor.
+    // Checked while shm is still alive, because the destructor would close the
+    // descriptor anyway. The error path has to release it on its own.
     if (before >= 0) {
         REQUIRE(count_open_fds() == before);
     }

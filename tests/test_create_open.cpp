@@ -188,7 +188,7 @@ TEST_CASE("Read-only create and open_or_create", "[access][read-only]") {
 
 TEST_CASE("open_always sizing of an existing segment", "[create][open_always]") {
     // Once the segment exists, the size passed to open_always is only a
-    // request - see "Sizing an existing segment" in docs/api_reference.md.
+    // request. See "Sizing an existing segment" in docs/api_reference.md.
     std::string name = unique_name("test_oa_size");
     shm_cleanup cleanup{name};
 
@@ -230,8 +230,9 @@ TEST_CASE("RAII cleanup", "[raii]") {
         REQUIRE(addr != nullptr);
     }
 
-    // After destructor, memory should be unmapped
-    // (We can't easily verify this without causing UB, so we just check we can create again)
+    // The destructor should have unmapped the memory. Checking that would mean
+    // touching addr, which is UB, so this test only checks that create and
+    // destroy succeed.
 }
 
 TEST_CASE("Manual unmap and close", "[manual]") {

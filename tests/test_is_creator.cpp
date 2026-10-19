@@ -102,7 +102,8 @@ TEST_CASE("is_creator() for open_always - opens existing", "[is_creator]") {
         shared_memory creator(name, 1024, create_only);
         REQUIRE(creator.is_creator());
 
-        // Open existing with open_always (library now handles macOS limitation gracefully)
+        // Open existing with open_always. On macOS ftruncate() fails with EINVAL here,
+        // and the library keeps the existing size instead of failing.
         shared_memory opener(name, 1024, open_always);
         REQUIRE(opener.is_valid());
         REQUIRE_FALSE(opener.is_creator());

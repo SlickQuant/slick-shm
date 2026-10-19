@@ -10,4 +10,4 @@ target_link_libraries(basic_reader PRIVATE slick::shm)
 add_executable(advanced_sync advanced_sync.cpp)
 target_link_libraries(advanced_sync PRIVATE slick::shm)
 
-# Note: Examples are not installed - they are for development/testing only
+# Examples are not installed. They're for development and testing only

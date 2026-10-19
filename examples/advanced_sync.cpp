@@ -69,13 +69,13 @@ int main() {
         std::cout << "Creating shared memory for advanced synchronization example..." << std::endl;
         shared_memory shm(shm_name, shm_size, create_only);
 
-        // Initialize the shared data
-        // Note: Do NOT use placement new on std::atomic in shared memory across processes.
-        // std::atomic's constructor may not be safe for cross-process initialization.
-        // Instead, use explicit store operations on already-constructed atomics.
+        // Initialize the shared data.
+        // Don't placement-new std::atomic in memory shared across processes, because
+        // its constructor may not be safe for cross-process initialization. Set the
+        // initial values with explicit stores instead.
         auto* data = static_cast<shared_data*>(shm.data());
 
-        // Initialize atomics with release semantics to establish happens-before relationship
+        // Release stores, so the initial values happen-before anything the threads read
         data->counter.store(0, std::memory_order_release);
         data->done.store(false, std::memory_order_release);
         std::memset(data->message, 0, sizeof(data->message));
@@ -83,7 +83,7 @@ int main() {
         std::cout << "Shared memory created and initialized." << std::endl;
         std::cout << "Starting writer and reader threads..." << std::endl;
 
-        // Create a view for thread safety
+        // Each thread gets its own copy of the view instead of sharing shm
         shared_memory_view view(shm);
 
         // Start threads
@@ -96,7 +96,7 @@ int main() {
 
         std::cout << "\nExample completed successfully!" << std::endl;
 
-        // Cleanup: Close and unmap before removing to avoid race with destructor
+        // Close the mapping before removing the name, instead of leaving it to the destructor
         shm.close();
         shared_memory::remove(shm_name);
 

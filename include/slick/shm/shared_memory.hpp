@@ -22,30 +22,29 @@ namespace shm {
 /**
  * @brief RAII wrapper for cross-platform shared memory
  *
- * This class provides a simple interface for creating and accessing shared memory
- * across Windows, Linux, and macOS. It automatically manages the lifetime of the
- * shared memory mapping and handles platform-specific details.
+ * Creates or opens a named shared memory segment on Windows, Linux, or macOS
+ * and maps it into this process. The destructor unmaps and closes it.
  *
  * Thread safety: Individual shared_memory objects are not thread-safe.
  * Multiple threads can use different shared_memory objects to access the same
  * shared memory segment.
  *
- * @note Resizing: Shared memory cannot be resized after creation. While POSIX
- *       systems could theoretically support resizing via ftruncate(), Windows
- *       CreateFileMapping does not support resizing. For cross-platform
- *       compatibility, this library does not expose resize operations.
- *       If you need dynamic sizing, allocate the maximum size upfront or
- *       use a memory allocator within the fixed-size shared memory region.
+ * @note Resizing: there is no resize operation. POSIX could resize a segment
+ *       with ftruncate(), but Windows cannot resize a file mapping, so the
+ *       library leaves it out on every platform. (open_always may resize an
+ *       existing segment at open time; see docs/api_reference.md.) If you need
+ *       dynamic sizing, allocate the maximum size upfront or run an allocator
+ *       inside the fixed-size region.
  */
 class shared_memory {
 public:
     /**
-     * @brief Default constructor - creates an invalid shared memory object
+     * @brief Default constructor. Creates an invalid object that maps nothing.
      */
     shared_memory() = default;
 
     // ========================================================================
-    // Creating new shared memory - Throwing variants
+    // Creating or opening shared memory: throwing variants
     // ========================================================================
 
     /**
@@ -85,9 +84,9 @@ public:
     }
 
     /**
-     * @brief Create shared memory, truncate if exists (open_always mode)
+     * @brief Create shared memory, or resize it where possible if it exists (open_always mode)
      * @param name Name of the shared memory
-     * @param size Size in bytes
+     * @param size Requested size in bytes. An existing segment may keep its own size
      * @param tag open_always tag
      * @param mode Access mode (default: read_write)
      * @throws shared_memory_error if operation fails
@@ -120,11 +119,11 @@ public:
     }
 
     // ========================================================================
-    // Creating new shared memory - Non-throwing variants
+    // Creating or opening shared memory: non-throwing variants
     // ========================================================================
 
     /**
-     * @brief Create new shared memory (create_only mode) - no-throw version
+     * @brief Create new shared memory (create_only mode), no-throw version
      * @param name Name of the shared memory
      * @param size Size in bytes
      * @param tag create_only tag
@@ -141,7 +140,7 @@ public:
     }
 
     /**
-     * @brief Create or open shared memory (open_or_create mode) - no-throw version
+     * @brief Create or open shared memory (open_or_create mode), no-throw version
      * @param name Name of the shared memory
      * @param size Size in bytes
      * @param tag open_or_create tag
@@ -158,9 +157,9 @@ public:
     }
 
     /**
-     * @brief Create shared memory, truncate if exists (open_always mode) - no-throw version
+     * @brief Create shared memory, or resize it where possible if it exists (open_always mode), no-throw version
      * @param name Name of the shared memory
-     * @param size Size in bytes
+     * @param size Requested size in bytes. An existing segment may keep its own size
      * @param tag open_always tag
      * @param mode Access mode
      * @param nt std::nothrow tag
@@ -175,7 +174,7 @@ public:
     }
 
     /**
-     * @brief Open existing shared memory - no-throw version
+     * @brief Open existing shared memory, no-throw version
      * @param name Name of the shared memory
      * @param tag open_existing tag
      * @param mode Access mode
@@ -191,7 +190,7 @@ public:
     }
 
     /**
-     * @brief Destructor - automatically unmaps and closes shared memory
+     * @brief Destructor. Unmaps and closes the segment but does not remove it (see remove())
      */
     ~shared_memory() = default;
 
@@ -222,10 +221,10 @@ public:
     /**
      * @brief Get pointer to shared memory data
      * @return Pointer to the mapped memory, or nullptr if invalid
-     * @note Alignment: On Windows, memory is aligned to allocation granularity (typically 64KB).
-     *       On POSIX systems, memory is page-aligned (typically 4KB). This is sufficient
-     *       for all standard types. For types with special alignment requirements beyond
-     *       page alignment, users must verify alignment manually.
+     * @note Alignment: the pointer is aligned to the allocation granularity on Windows
+     *       (typically 64KB) and to the page size on POSIX (typically 4KB). That covers
+     *       every standard type. If a type needs more than page alignment, check it
+     *       yourself.
      */
     void* data() noexcept {
         return impl_.data();
@@ -242,11 +241,11 @@ public:
 
     /**
      * @brief Get the size of the shared memory in bytes
-     * @return Actual allocated size in bytes, or 0 if invalid
-     * @note The actual size may be larger than requested due to page rounding.
-     *       On Windows, sizes are rounded to the system's allocation granularity (typically 64KB).
-     *       On POSIX systems, sizes may be rounded to page size (typically 4KB).
-     *       Use this method to get the actual usable size.
+     * @return Actual mapped size in bytes, or 0 if invalid
+     * @note This can differ from the size you requested. Windows rounds it up to the
+     *       page size (typically 4KB), and POSIX systems may do the same. When
+     *       open_or_create or open_always opens an existing segment, it can also be
+     *       smaller than requested. Always size reads and writes from this value.
      */
     std::size_t size() const noexcept {
         return impl_.size();
@@ -287,11 +286,11 @@ public:
     /**
      * @brief Check if this object created the shared memory segment
      * @return true if this object created the shared memory, false if it opened existing
-     * @note This is useful for determining cleanup responsibilities.
-     *       On Windows, creator status is determined by whether GetLastError() returned
-     *       ERROR_ALREADY_EXISTS after CreateFileMapping().
-     *       On POSIX, creator status is tracked via the owns_shm_ flag.
-     * @note After move operations, the is_creator flag is transferred to the new object.
+     * @note Use this to decide which process initializes or cleans up the segment.
+     *       On Windows it is true unless CreateFileMapping() set ERROR_ALREADY_EXISTS.
+     *       On POSIX it is true when shm_open() with O_CREAT | O_EXCL succeeded.
+     * @note A move hands the flag to the moved-to object. The moved-from object
+     *       returns false.
      */
     bool is_creator() const noexcept {
         return impl_.is_creator();

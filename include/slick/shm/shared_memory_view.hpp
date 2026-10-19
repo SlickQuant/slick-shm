@@ -11,25 +11,24 @@ namespace shm {
 /**
  * @brief Non-owning view into shared memory
  *
- * This class provides a lightweight, copyable view into shared memory without
- * managing its lifetime. Useful for passing shared memory references around
- * without transferring ownership.
+ * A copyable handle to a mapped segment that does not manage its lifetime. Pass
+ * one to code that should use the memory without owning it.
  *
- * @note The view owns nothing, name included: name() hands back a pointer into
- *       storage owned by the shared_memory object (or the caller-provided
- *       buffer) it was built from, so that source must outlive the view.
- *       Moving the source is safe - shared_memory holds its name in
- *       address-stable storage, so views stay valid across a move of it, a
- *       std::vector<shared_memory> reallocation included.
+ * @note The view owns nothing, not even its name. name() points into storage
+ *       owned by the shared_memory object (or the caller's buffer) the view was
+ *       built from, so that source must outlive the view. Moving the source is
+ *       fine: shared_memory keeps its name in address-stable storage, so views
+ *       stay valid when it moves, including during a std::vector<shared_memory>
+ *       reallocation.
  *
- * @note Copying a view is allocation-free: copies are plain pointer copies.
+ * @note Copying a view never allocates. It only copies pointers and plain values.
  *
  * Thread safety: Individual shared_memory_view objects are not thread-safe.
  */
 class shared_memory_view {
 public:
     /**
-     * @brief Default constructor - creates an invalid view
+     * @brief Default constructor. Creates an invalid view
      */
     shared_memory_view() noexcept
         : data_(nullptr), size_(0), name_(""), mode_(access_mode::read_write) {}
@@ -45,10 +44,10 @@ public:
           mode_(shm.mode()) {}
 
     /**
-     * @brief Deleted - a view cannot be built from a temporary
+     * @brief Deleted: a view cannot be built from a temporary
      *
-     * Every member of the view would dangle the moment the full expression
-     * ends, so this is rejected at compile time rather than at runtime.
+     * The view's data and name pointers would dangle as soon as the full
+     * expression ended.
      */
     explicit shared_memory_view(shared_memory&&) = delete;
 
@@ -63,7 +62,7 @@ public:
                        access_mode mode = access_mode::read_write) noexcept
         : data_(data), size_(size), name_(name ? name : ""), mode_(mode) {}
 
-    // Copyable - cheap, allocation-free (plain pointer members)
+    // Copyable. Copies never allocate because every member is a plain pointer or value
     shared_memory_view(const shared_memory_view&) noexcept = default;
     shared_memory_view& operator=(const shared_memory_view&) noexcept = default;
 
@@ -97,9 +96,9 @@ public:
 
     /**
      * @brief Get the name of the shared memory
-     * @return Borrowed pointer to the name, or "" if the view carries none. It
-     *         is owned by the source the view was built from and stays valid
-     *         for as long as that source lives, across moves of it.
+     * @return Borrowed pointer to the name, or "" if the view has none. The
+     *         source the view was built from owns the string, and it stays
+     *         valid as long as that source lives, even if the source is moved.
      */
     const char* name() const noexcept {
         return name_;
@@ -124,7 +123,7 @@ public:
 private:
     void* data_;
     std::size_t size_;
-    const char* name_;  // Non-owning; must outlive the view
+    const char* name_;  // Borrowed; its owner must outlive the view
     access_mode mode_;
 };
 

@@ -12,11 +12,11 @@
 
 ### shared_memory
 
-The main RAII wrapper for cross-platform shared memory.
+Owns a named shared memory segment's mapping in this process. The destructor unmaps and closes it.
 
 #### Constructors
 
-**Throwing Variants:**
+These throw `shared_memory_error` on failure:
 
 ```cpp
 // Create new shared memory (fail if exists)
@@ -27,8 +27,8 @@ shared_memory(const char* name, std::size_t size, create_only_t,
 shared_memory(const char* name, std::size_t size, open_or_create_t,
               access_mode mode = access_mode::read_write);
 
-// Create, resize if exists (see "Sizing an existing segment" below - the
-// requested size is not guaranteed to be applied on every platform)
+// Create, or resize if it exists. Not every platform applies the
+// requested size; see "Sizing an existing segment" below.
 shared_memory(const char* name, std::size_t size, open_always_t,
               access_mode mode = access_mode::read_write);
 
@@ -37,9 +37,7 @@ shared_memory(const char* name, open_existing_t,
               access_mode mode = access_mode::read_write);
 ```
 
-**Non-Throwing Variants (with std::nothrow):**
-
-All constructors above have corresponding no-throw variants that take `std::nothrow` as the last parameter. Check `is_valid()` and `last_error()` after construction.
+Each one also has a no-throw form that takes `std::nothrow` as its last argument. Check `is_valid()` and `last_error()` after constructing it:
 
 ```cpp
 shared_memory shm(name, size, create_only, access_mode::read_write, std::nothrow);
@@ -57,7 +55,7 @@ void* data() noexcept;
 const void* data() const noexcept;
 ```
 
-Returns a pointer to the mapped shared memory. Returns `nullptr` if invalid.
+Returns a pointer to the mapped memory, or `nullptr` if the object is invalid.
 
 ##### size()
 
@@ -65,7 +63,7 @@ Returns a pointer to the mapped shared memory. Returns `nullptr` if invalid.
 std::size_t size() const noexcept;
 ```
 
-Returns the size of the shared memory in bytes. Returns 0 if invalid.
+Returns the mapped size in bytes, or 0 if the object is invalid.
 
 ##### name()
 
@@ -73,7 +71,7 @@ Returns the size of the shared memory in bytes. Returns 0 if invalid.
 const char* name() const noexcept;
 ```
 
-Returns the name of the shared memory segment.
+Returns the segment name.
 
 ##### is_valid()
 
@@ -81,7 +79,7 @@ Returns the name of the shared memory segment.
 bool is_valid() const noexcept;
 ```
 
-Returns `true` if the shared memory is valid and mapped, `false` otherwise.
+Returns `true` if the memory is mapped.
 
 ##### last_error()
 
@@ -89,7 +87,7 @@ Returns `true` if the shared memory is valid and mapped, `false` otherwise.
 std::error_code last_error() const noexcept;
 ```
 
-Returns the last error code. Useful for no-throw constructors.
+Returns the last error code. This is how the no-throw constructors report failure.
 
 ##### mode()
 
@@ -97,7 +95,7 @@ Returns the last error code. Useful for no-throw constructors.
 access_mode mode() const noexcept;
 ```
 
-Returns the access mode (read_only or read_write).
+Returns the access mode (`read_only` or `read_write`).
 
 ##### is_creator()
 
@@ -105,26 +103,24 @@ Returns the access mode (read_only or read_write).
 bool is_creator() const noexcept;
 ```
 
-Returns `true` if this object created the shared memory segment, `false` if it opened an existing one.
+Returns `true` if this object created the segment and `false` if it opened an existing one. Use it to decide which process initializes the segment or cleans it up.
 
-**Use Cases:**
-- Determine cleanup responsibilities
-- Track ownership in multi-process applications
-- Conditional behavior based on creator status
+What it returns:
 
-**Behavior:**
-- `create_only`: Always returns `true` (only succeeds if creating new)
-- `open_existing`: Always returns `false` (only succeeds if opening existing)
-- `open_or_create`: Returns `true` if created new, `false` if opened existing
-- `open_always`: Returns `true` if created new, `false` if opened existing
-- After move operations: The flag is transferred to the moved-to object
-- Invalid/default-constructed objects: Returns `false`
+- `create_only`: always `true`, since it only succeeds by creating
+- `open_existing`: always `false`, since it only succeeds by opening
+- `open_or_create`: `true` if it created the segment, `false` if it opened one
+- `open_always`: `true` if it created the segment, `false` if it opened one
+- After a move, the moved-to object has the flag and the moved-from object returns `false`
+- An invalid or default-constructed object returns `false`
 
-**Platform Details:**
-- **Windows**: Creator status is determined by checking if `GetLastError()` returned `ERROR_ALREADY_EXISTS` after `CreateFileMapping()`
-- **POSIX**: Creator status is tracked by the internal `owns_shm_` flag, set based on whether `shm_open()` was called with `O_CREAT | O_EXCL`
+How each platform decides:
 
-**Example:**
+- Windows: `true` unless `CreateFileMapping()` set `ERROR_ALREADY_EXISTS`
+- POSIX: `true` when `shm_open()` with `O_CREAT | O_EXCL` succeeded
+
+For example:
+
 ```cpp
 shared_memory shm(name, 1024, open_or_create);
 if (shm.is_creator()) {
@@ -142,7 +138,7 @@ if (shm.is_creator()) {
 void unmap() noexcept;
 ```
 
-Manually unmap the shared memory. The handle remains open.
+Unmaps the memory but leaves the handle open.
 
 ##### close()
 
@@ -150,7 +146,7 @@ Manually unmap the shared memory. The handle remains open.
 void close() noexcept;
 ```
 
-Manually close and unmap the shared memory. Called automatically by destructor.
+Unmaps the memory and closes the handle. The destructor calls this for you.
 
 #### Static Functions
 
@@ -160,10 +156,10 @@ Manually close and unmap the shared memory. Called automatically by destructor.
 static bool remove(const char* name) noexcept;
 ```
 
-Remove/unlink a shared memory segment by name.
+Removes (unlinks) a segment by name.
 
-- **Windows**: No-op (returns true) as cleanup is automatic
-- **POSIX**: Calls `shm_unlink()`
+- **Windows**: does nothing and returns `true`, because the kernel frees the segment when its last handle closes
+- **POSIX**: calls `shm_unlink()`
 
 ##### exists()
 
@@ -171,7 +167,7 @@ Remove/unlink a shared memory segment by name.
 static bool exists(const char* name) noexcept;
 ```
 
-Check if a shared memory segment with the given name exists.
+Returns `true` if a segment with this name exists.
 
 #### Example
 
@@ -194,21 +190,14 @@ shared_memory::remove("my_shm");
 
 ### shared_memory_view
 
-A non-owning, lightweight view into shared memory.
+A non-owning view of a mapped segment.
 
-> **Lifetime**: The view is non-owning in every respect. In particular `name()`
-> returns a borrowed pointer to the segment name stored by the `shared_memory`
-> object (or the caller-provided buffer) the view was built from — the source
-> must outlive any view that references it.
->
-> Moving the source is safe - `shared_memory` stores its name in address-stable
-> storage, so a view survives a move or move-assignment of its source, including
-> a `std::vector<shared_memory>` reallocation. Constructing a view from a
-> temporary `shared_memory` is rejected at compile time.
->
-> **Copy cost**: Copying a `shared_memory_view` is allocation-free (plain
-> pointer/word copies), so views are cheap to pass by value, including into
-> worker threads.
+The view owns nothing, not even its name. `name()` returns a pointer borrowed from the `shared_memory` object (or the caller's buffer) the view was built from, so that source must outlive every view of it.
+
+You can still move the source. `shared_memory` keeps its name in address-stable storage, so a view survives a move or move-assignment of its source, including a `std::vector<shared_memory>` reallocation. Building a view from a temporary `shared_memory` won't compile.
+
+Copying a view never allocates, since it only copies pointers and plain values.
+That makes views cheap to pass by value, including into worker threads.
 
 #### Constructors
 
@@ -226,7 +215,8 @@ shared_memory_view(void* data, std::size_t size, const char* name,
 
 #### Member Functions
 
-Same as `shared_memory` for accessors:
+It has the same accessors as `shared_memory`:
+
 - `data()`
 - `size()`
 - `name()`
@@ -254,12 +244,7 @@ enum class access_mode {
 };
 ```
 
-`access_mode` describes the calling process's own mapping, not the segment. A
-segment created with `access_mode::read_only` gives *this* process a read-only
-mapping; another process is still free to open the same segment read-write. This
-is the behavior on every platform - on Windows the underlying section is always
-created read-write so that a read-only creator cannot lock the segment against
-future writers.
+`access_mode` describes the calling process's own mapping, not the segment. A segment created with `access_mode::read_only` gives *this* process a read-only mapping, and another process can still open the same segment read-write. That holds on every platform. On Windows the library always creates the underlying section read-write, so a read-only creator can't lock out later writers.
 
 ### create_mode
 
@@ -273,21 +258,17 @@ enum class create_mode {
 
 #### Sizing an existing segment
 
-`size` is a request, not a guarantee. It is applied exactly only when the call
-creates the segment. When `open_or_create` or `open_always` finds an existing
-segment, what happens to its size is platform-dependent:
+The `size` you pass is only guaranteed to apply when the call creates the segment. When `open_or_create` or `open_always` finds an existing segment, what happens to its size depends on the platform:
 
 | Platform | `open_always` against an existing segment of a different size |
 |----------|--------------------------------------------------------------|
-| Linux    | Resized to the requested size - it both grows and shrinks, even while other processes have it mapped, and those processes get `SIGBUS` past the new end |
-| macOS    | Resized only when no other process has it open; otherwise the existing size is kept (`ftruncate` reports `EINVAL`) |
-| Windows  | Never resized - the existing section is returned unchanged |
+| Linux    | Resized to the requested size. It can grow or shrink, even while other processes have it mapped, and those processes get `SIGBUS` if they touch memory past the new end |
+| macOS    | Resized only when no other process has it open. Otherwise the existing size is kept (`ftruncate` reports `EINVAL`) |
+| Windows  | Never resized. The existing section comes back unchanged |
 
-`open_or_create` never attempts a resize on any platform.
+`open_or_create` never tries to resize, on any platform.
 
-The consequence worth guarding against: **`size()` can come back smaller than
-you asked for.** Always size your work from `size()` rather than from the value
-you passed in.
+That means **`size()` can come back smaller than you asked for.** Size your work from `size()`, not from the value you passed in.
 
 ```cpp
 shared_memory shm("my_shm", 16384, open_always);
@@ -298,8 +279,7 @@ if (shm.size() < 16384) {
 }
 ```
 
-Use `create_only` when the size has to be exact - it fails outright rather than
-handing back a segment somebody else sized.
+Use `create_only` when the size has to be exact. It fails if the segment already exists, so you never get one that somebody else sized.
 
 ### Tag Types
 
@@ -310,7 +290,7 @@ inline constexpr open_always_t open_always{};
 inline constexpr open_existing_t open_existing{};
 ```
 
-Use these tags for constructor overload resolution.
+Pass one of these tags to pick a constructor.
 
 ## Error Handling
 
@@ -359,9 +339,11 @@ std::error_code make_error_code(errc e) noexcept;
 
 ## Thread Safety
 
-- **Individual objects**: Not thread-safe. Do not access the same `shared_memory` object from multiple threads without synchronization.
-- **Shared memory segment**: Multiple threads can use different `shared_memory` objects to access the same segment.
-- **Data access**: User is responsible for synchronizing access to the shared data (e.g., using `std::atomic`, mutexes in shared memory, etc.).
+A single `shared_memory` object is not thread-safe, so don't touch one object from several threads without your own synchronization.
+
+Separate `shared_memory` objects in different threads can map the same segment.
+
+Synchronizing access to the shared data itself is up to you, for example with `std::atomic` or a mutex that lives in the shared memory.
 
 ## Platform Notes
 

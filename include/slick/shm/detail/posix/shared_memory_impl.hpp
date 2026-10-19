@@ -142,17 +142,16 @@ public:
 
         if (created || mode == create_mode::open_always || sb.st_size == 0) {
             if (ftruncate(shm_fd_, static_cast<off_t>(size_)) == -1) {
-                // On some platforms (notably macOS), ftruncate can fail with EINVAL
-                // if another process has the shared memory segment open. In this case,
-                // for open_always mode on existing segments, we'll use the existing size
-                // rather than failing completely.
+                // macOS fails ftruncate() with EINVAL when another process has the
+                // segment open. For open_always on an existing segment, keep the
+                // existing size instead of failing the whole call.
                 if (errno == EINVAL && mode == create_mode::open_always && !created) {
-                    // Keep existing size - segment is in use by another process
+                    // Keep the existing size; another process is using the segment
                 } else {
                     return cleanup_error(get_errno_error());
                 }
             } else {
-                // ftruncate succeeded, update size
+                // Re-read the size, which the OS may have rounded up to a page
                 if (fstat(shm_fd_, &sb) == -1) {
                     return cleanup_error(get_errno_error());
                 }
@@ -203,8 +202,8 @@ public:
 
         size_ = static_cast<std::size_t>(sb.st_size);
 
-        // Nothing to unlink here - this call did not create the segment - but
-        // the descriptor must not outlive the failed open, same as above.
+        // This call did not create the segment, so there is nothing to unlink,
+        // but the descriptor must not outlive the failed open (same as above).
         if (std::error_code ec = map_impl()) {
             ::close(shm_fd_);
             shm_fd_ = -1;
@@ -321,10 +320,8 @@ private:
             shm_fd_ = -1;
         }
 
-        // Only unlink if we created it
-        // Note: In typical usage, you might not want to unlink here
-        // because other processes might still be using it.
-        // We leave unlinking to the user via the remove() static method.
+        // Never unlink here, even if we created the segment: other processes
+        // may still be using it. Unlinking is left to the caller via remove().
 
         size_ = 0;
     }
