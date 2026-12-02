@@ -10,12 +10,21 @@
 #endif
 #include <windows.h>
 
+#include <cstdint>
 #include <string>
 #include <system_error>
 
 namespace slick {
 namespace shm {
 namespace detail {
+
+// Splits a size into the two DWORDs CreateFileMapping() takes. Widening to 64 bits
+// first keeps the shift legal, since size_t is only 32 bits on x86.
+inline void split_size(std::size_t size, DWORD& high, DWORD& low) noexcept {
+    const auto wide = static_cast<std::uint64_t>(size);
+    high = static_cast<DWORD>(wide >> 32);
+    low = static_cast<DWORD>(wide);
+}
 
 // Helper to convert string to platform string type
 #ifdef UNICODE
@@ -107,9 +116,9 @@ public:
         // view through get_map_access().
         DWORD protect = PAGE_READWRITE;
 
-        // Split 64-bit size into high and low 32-bit parts
-        DWORD size_high = static_cast<DWORD>((size >> 32) & 0xFFFFFFFF);
-        DWORD size_low = static_cast<DWORD>(size & 0xFFFFFFFF);
+        DWORD size_high = 0;
+        DWORD size_low = 0;
+        split_size(size, size_high, size_low);
 
         if (mode == create_mode::create_only) {
             // Try to create, fail if exists

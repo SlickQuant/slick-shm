@@ -215,6 +215,20 @@ TEST_CASE("Name validation", "[error][validation]") {
         }
     }
 
+    // x86 used to shift a 32-bit size_t by 32, which is undefined, so a Debug
+    // build passed the size itself as the high DWORD and create() failed.
+    SECTION("Windows: size splits into the two DWORDs CreateFileMapping takes") {
+        DWORD high = 1;
+        DWORD low = 0;
+        detail::split_size(0x12345678u, high, low);
+        REQUIRE(high == 0u);
+        REQUIRE(low == 0x12345678u);
+
+        detail::split_size(static_cast<std::size_t>(-1), high, low);
+        REQUIRE(high == (sizeof(std::size_t) > 4 ? 0xFFFFFFFFu : 0u));
+        REQUIRE(low == 0xFFFFFFFFu);
+    }
+
     SECTION("Windows: Local prefixed segment can be created and opened") {
         std::string name = "Local\\" + unique_name("test_local");
 

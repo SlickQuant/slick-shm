@@ -72,7 +72,7 @@ set(SLICK_SHM_INSTALL OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(
     slick-shm
     GIT_REPOSITORY https://github.com/SlickQuant/slick-shm.git
-    GIT_TAG v0.1.0  # See https://github.com/SlickQuant/slick-shm/releases for latest version
+    GIT_TAG v0.1.7  # See https://github.com/SlickQuant/slick-shm/releases for latest version
 )
 FetchContent_MakeAvailable(slick-shm)
 

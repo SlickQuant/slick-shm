@@ -35,3 +35,24 @@ jobs:
     - name: Run Tests
       working-directory: build
       run: ctest -C ${{ matrix.build_type }} --output-on-failure
+
+  # Needs a Win32 build: 32-bit size_t is invisible to the x64 jobs.
+  windows-x86:
+    strategy:
+      matrix:
+        build_type: [Release, Debug]
+
+    runs-on: windows-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Configure CMake
+      run: cmake -B build -A Win32
+
+    - name: Build
+      run: cmake --build build --config ${{ matrix.build_type }}
+
+    - name: Run Tests
+      working-directory: build
+      run: ctest -C ${{ matrix.build_type }} --output-on-failure

@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.1.7] - 2026-12-02
+
+### Fixed
+- `create()` could fail on Windows x86. The size split for `CreateFileMapping()` shifted a
+  32-bit `size_t` by 32, which is undefined, so a Debug build passed the size itself as the
+  high DWORD. The size is now widened to 64 bits before the shift. CI also builds Win32.
+
 ## [v0.1.6] - 2026-08-30
 
 ### Changed
